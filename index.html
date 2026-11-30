@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!-- Paper's YouTube player page, for TVs where YouTube refuses to play inside the packaged app
+     (player error 152/153). Put this file on any https website (GitHub Pages works), then set
+     YOUTUBE_PLAYER_URL in app/js/secrets.js to its address. Paper loads it in an iframe and drives it
+     with postMessage (see app/js/modules/youtube-player.js). It only plays what the page that embeds
+     it asks for, and only answers that page. -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Paper player</title>
+    <style>html, body, #player { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }</style>
+</head>
+<body>
+    <div id="player"></div>
+    <script>
+        (function () {
+            var STATES = { '-1': 'unstarted', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' };
+            var VARS = { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0 };
+            var player = null;
+            var ready = false;
+            var pending = null;
+            function tell(event, value) {
+                if (window.parent !== window) window.parent.postMessage({ paperYt: 1, event: event, value: value }, '*');
+            }
+            function run(msg) {
+                if (!ready) { pending = msg; return; }
+                if (msg.cmd === 'load' && typeof msg.id === 'string' && /^[\w-]{6,20}$/.test(msg.id)) player.loadVideoById(msg.id);
+                else if (msg.cmd === 'play') player.playVideo();
+                else if (msg.cmd === 'pause') player.pauseVideo();
+                else if (msg.cmd === 'stop') player.stopVideo();
+            }
+            window.addEventListener('message', function (e) {
+                if (e.source !== window.parent || !e.data || e.data.paperYt !== 1) return;
+                run(e.data);
+            });
+            window.onYouTubeIframeAPIReady = function () {
+                player = new YT.Player('player', {
+                    width: '100%', height: '100%', playerVars: VARS,
+                    events: {
+                        onReady: function () { ready = true; if (pending) { var m = pending; pending = null; run(m); } },
+                        onStateChange: function (e) { tell('state', STATES[e.data] || 'unknown'); },
+                        onError: function (e) { tell('error', e.data); }
+                    }
+                });
+            };
+            tell('ready', true);
+            var s = document.createElement('script');
+            s.src = 'https://www.youtube.com/iframe_api';
+            s.onerror = function () { tell('error', "Can't reach YouTube's player."); };
+            document.head.appendChild(s);
+        })();
+    </script>
+</body>
+</html>
