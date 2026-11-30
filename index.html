@@ -3,7 +3,9 @@
      (player error 152/153). Put this file on any https website (GitHub Pages works), then set
      YOUTUBE_PLAYER_URL in app/js/secrets.js to its address. Paper loads it in an iframe and drives it
      with postMessage (see app/js/modules/youtube-player.js). It only plays what the page that embeds
-     it asks for, and only answers that page. -->
+     it asks for, and only answers that page. Besides 'ready', 'state' and 'error' it reports how far it
+     got ('step': api, player) and, while playing, { t, q } (seconds played, quality) as 'info', for the
+     status line Paper shows in the video box. -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -20,8 +22,12 @@
             var player = null;
             var ready = false;
             var pending = null;
+            var ticker = null;
             function tell(event, value) {
                 if (window.parent !== window) window.parent.postMessage({ paperYt: 1, event: event, value: value }, '*');
+            }
+            function info() {
+                try { tell('info', { t: Math.round(player.getCurrentTime() || 0), q: player.getPlaybackQuality() || '' }); } catch (e) { /* not ready */ }
             }
             function run(msg) {
                 if (!ready) { pending = msg; return; }
@@ -35,12 +41,18 @@
                 run(e.data);
             });
             window.onYouTubeIframeAPIReady = function () {
+                tell('step', 'api');
                 player = new YT.Player('player', {
                     width: '100%', height: '100%', playerVars: VARS,
                     events: {
-                        onReady: function () { ready = true; if (pending) { var m = pending; pending = null; run(m); } },
-                        onStateChange: function (e) { tell('state', STATES[e.data] || 'unknown'); },
-                        onError: function (e) { tell('error', e.data); }
+                        onReady: function () { ready = true; tell('step', 'player'); if (pending) { var m = pending; pending = null; run(m); } },
+                        onStateChange: function (e) {
+                            tell('state', STATES[e.data] || 'unknown');
+                            clearInterval(ticker);
+                            if (e.data === 1) { info(); ticker = setInterval(info, 2000); }
+                        },
+                        onError: function (e) { tell('error', e.data); },
+                        onAutoplayBlocked: function () { tell('step', 'autoplay blocked'); }
                     }
                 });
             };
