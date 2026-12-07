@@ -4,8 +4,8 @@
      YOUTUBE_PLAYER_URL in app/js/secrets.js to its address. Paper loads it in an iframe and drives it
      with postMessage (see app/js/modules/youtube-player.js). It only plays what the page that embeds
      it asks for, and only answers that page. Besides 'ready', 'state' and 'error' it reports how far it
-     got ('step': api, player) and, while playing, { t, q } (seconds played, quality) as 'info', for the
-     status line Paper shows in the video box. -->
+     got ('step': api, player) and, while playing, { t, d, q } (seconds played, length, quality) as
+     'info', for the status line Paper shows in the video box and for scrubbing ('seek'). -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -27,7 +27,7 @@
                 if (window.parent !== window) window.parent.postMessage({ paperYt: 1, event: event, value: value }, '*');
             }
             function info() {
-                try { tell('info', { t: Math.round(player.getCurrentTime() || 0), q: player.getPlaybackQuality() || '' }); } catch (e) { /* not ready */ }
+                try { tell('info', { t: Math.round(player.getCurrentTime() || 0), d: Math.round(player.getDuration() || 0), q: player.getPlaybackQuality() || '' }); } catch (e) { /* not ready */ }
             }
             function run(msg) {
                 if (!ready) { pending = msg; return; }
@@ -35,6 +35,7 @@
                 else if (msg.cmd === 'play') player.playVideo();
                 else if (msg.cmd === 'pause') player.pauseVideo();
                 else if (msg.cmd === 'stop') player.stopVideo();
+                else if (msg.cmd === 'seek' && isFinite(msg.t)) player.seekTo(Number(msg.t), true);
             }
             window.addEventListener('message', function (e) {
                 if (e.source !== window.parent || !e.data || e.data.paperYt !== 1) return;
